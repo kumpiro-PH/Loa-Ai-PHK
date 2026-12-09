@@ -138,10 +138,14 @@ DAILY_NUMBERS = {
 def parse_draw_date(value):
     """แปลงวันที่ DD/MM/YYYY หรือ YYYY-MM-DD รองรับ พ.ศ. และ ค.ศ."""
     raw = str(value).strip()
-    if not raw:
+    if not raw or raw.lower() in ("nan", "none", "nat", "-"):
         return None
+    # ดึงเฉพาะรูปแบบวันที่หากมีข้อความอื่นปน
+    m = re.search(r"(\d{1,4}[/-]\d{1,2}[/-]\d{1,4})", raw)
+    if m:
+        raw = m.group(1)
     parsed = None
-    for fmt in ("%d/%m/%Y", "%Y-%m-%d", "%d-%m-%Y"):
+    for fmt in ("%d/%m/%Y", "%Y-%m-%d", "%d-%m-%Y", "%Y/%m/%d"):
         try:
             parsed = datetime.strptime(raw, fmt)
             break
@@ -223,13 +227,13 @@ def load_csv_data(filename):
 
 
 def save_history_upsert(new_row):
-    """บันทึกงวดใหม่โดยไม่ลบประวัติเก่าที่ไม่มีวันที่"""
+    """บันทึกงวดใหม่ไว้บนสุดเสมอ และอัปเดตหากวันที่ซ้ำ"""
     current = load_csv_data(CSV_FILE_MAIN)
-    combined = pd.concat([current, new_row], ignore_index=True)
-    combined["date"] = combined["date"].astype(str).str.strip()
-    dated = combined[combined["date"] != ""].drop_duplicates(subset=["date"], keep="last")
-    undated = combined[combined["date"] == ""]
-    combined = pd.concat([dated, undated], ignore_index=True)
+    new_date = str(new_row.iloc[0]["date"]).strip()
+    if not current.empty and "date" in current.columns and new_date:
+        current = current[current["date"].astype(str).str.strip() != new_date]
+    # วางงวดใหม่ล่าสุดไว้บนสุดก่อน แล้วค่อยเรียงตามวันที่
+    combined = pd.concat([new_row, current], ignore_index=True)
     combined = sort_history_by_date(combined, newest_first=True)
     combined.to_csv(CSV_FILE_MAIN, index=False, encoding="utf-8")
 
