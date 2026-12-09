@@ -97,7 +97,7 @@ st.markdown("""
 </style>
 """, unsafe_allow_html=True)
 
-VERSION = "4.5 LATEST ROW FIX + WEB SYNC + BACKTEST/FREQUENCY"
+VERSION = "4.5 LATEST ROW FIX + WEB SYNC + SIDEBAR LIVE UPDATE"
 LOTTO_SYNC_URL = "https://lotto.thaiorc.com/lao/lottery.php"
 
 # ใช้ path ของโฟลเดอร์ app.py โดยตรง เพื่อให้ Streamlit Cloud อ่านไฟล์ใน Repository ได้
@@ -421,20 +421,12 @@ menu = st.sidebar.selectbox(
     label_visibility="collapsed",
 )
 
-df_history = load_csv_data(CSV_FILE_MAIN)
-
-with st.sidebar.expander("ตรวจสอบฐานข้อมูล CSV", expanded=False):
-    st.write(f"Version: `{VERSION}`")
-    st.write(f"Main CSV: {'พบ' if os.path.exists(CSV_FILE_MAIN) else 'ไม่พบ'}")
-    st.write(f"จำนวนงวดรวม: {len(df_history)}")
-    for _day, _path in CSV_FILE_BY_DAY.items():
-        _df_check = load_csv_data(_path)
-        st.write(f"{_day}: {'พบ' if os.path.exists(_path) else 'ไม่พบ'} ({len(_df_check)} งวด)")
-
 
 # ==========================================
 # 4. MAIN CONTENT
 # ==========================================
+df_history = load_csv_data(CSV_FILE_MAIN)
+
 if menu == "1. อัปเดตผลรางวัล":
     st.title("🧠 Lao AI Professional")
     st.markdown("### 📝 อัปเดตผลรางวัลหวยลาวใหม่")
@@ -442,12 +434,25 @@ if menu == "1. อัปเดตผลรางวัล":
     if "synced_preview" not in st.session_state:
         st.session_state["synced_preview"] = None
 
-    if st.button("🌐 ดึงข้อมูลล่าสุดจาก lotto.thaiorc.com"):
+    col_sync1, col_sync2 = st.columns([3, 1])
+    with col_sync1:
+        sync_clicked = st.button(
+            "🔄 Sync ข้อมูลล่าสุดจาก lotto.thaiorc.com",
+            use_container_width=True,
+        )
+    with col_sync2:
+        clear_clicked = st.button("ล้างค่า", use_container_width=True)
+
+    if clear_clicked:
+        st.session_state["synced_preview"] = None
+        st.rerun()
+
+    if sync_clicked:
         try:
-            with st.spinner("กำลังดึงข้อมูลจากเว็บไซต์..."):
+            with st.spinner("กำลัง Sync ข้อมูลจากเว็บไซต์..."):
                 st.session_state["synced_preview"] = fetch_latest_lao_from_web()
         except Exception as exc:
-            st.error(f"ดึงข้อมูลจากเว็บไม่สำเร็จ: {exc}")
+            st.error(f"Sync ข้อมูลไม่สำเร็จ: {exc}")
 
     preview = st.session_state.get("synced_preview")
     prefill_date = preview["date"] if preview and preview.get("date") else ""
@@ -740,3 +745,26 @@ elif menu == "5. Forward Prediction (ทำนายงวดถัดไป)":
                 {badges_3d}
             </div>
             """, unsafe_allow_html=True)
+
+# ==========================================
+# 5. SIDEBAR CSV STATUS (อัปเดตล่าสุดหลังประมวลผลหน้าหลัก)
+# ==========================================
+df_history_sidebar = load_csv_data(CSV_FILE_MAIN)
+latest_sidebar_row = df_history_sidebar.iloc[0] if not df_history_sidebar.empty else None
+latest_sidebar_num = latest_sidebar_row["special"] if latest_sidebar_row is not None else "-"
+latest_sidebar_date = (
+    latest_sidebar_row["date"]
+    if (latest_sidebar_row is not None and str(latest_sidebar_row["date"]).strip())
+    else "ไม่มีวันที่"
+)
+
+with st.sidebar.expander("ตรวจสอบฐานข้อมูล CSV", expanded=True):
+    st.write(f"Version: `{VERSION}`")
+    st.write(f"Main CSV: {'พบ' if os.path.exists(CSV_FILE_MAIN) else 'ไม่พบ'}")
+    st.write(f"จำนวนงวดรวม: **{len(df_history_sidebar)}**")
+    st.write(f"งวดรวมล่าสุด: `{latest_sidebar_num}` ({latest_sidebar_date})")
+    for _day, _path in CSV_FILE_BY_DAY.items():
+        _df_check = load_csv_data(_path)
+        st.write(f"{_day}: {'พบ' if os.path.exists(_path) else 'ไม่พบ'} ({len(_df_check)} งวด)")
+    if st.button("🔄 รีเฟรชสถานะ CSV", use_container_width=True):
+        st.rerun()
